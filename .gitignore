@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+visioncore.db*
+data/
+runs/
+models/*.pt
+yolov8n.pt
+
+# Imagens geradas em execução
+snapshots/

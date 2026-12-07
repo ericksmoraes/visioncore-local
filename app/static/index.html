@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VisionCore | Monitoramento</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar">
+    <div class="brand"><div class="brand-mark">V</div><div><strong>VISIONCORE</strong><small>LOCAL CONTROL</small></div></div>
+    <nav>
+      <a class="nav" href="#monitor" data-nav="monitor">▦ <span>Câmeras</span></a>
+      <a class="nav" href="#zones" data-nav="zones">⬠ <span>Área de detecção</span></a>
+      <a class="nav" href="#events" data-nav="events">⌁ <span>Eventos OCR/LPR</span><b class="nav-badge alert" id="alert-badge" hidden title="Alertas abertos">0</b></a>
+      <a class="nav" href="#plates" data-nav="plates">▭ <span>Placas reconhecidas</span></a>
+      <a class="nav" href="#training" data-nav="training">✎ <span>Treinamento</span><b class="nav-badge" id="pending-badge" hidden>0</b></a>
+      <a class="nav" href="#authorized" data-nav="authorized">✓ <span>Placas autorizadas</span></a>
+      <a class="nav" href="#integrations" data-nav="integrations">⇄ <span>Sensores e API</span></a>
+      <a class="nav" href="#system" data-nav="system">⚙ <span>Sistema e GPU</span></a>
+    </nav>
+    <div class="sidebar-bottom">
+      <div class="analysis-pill" id="analysis-pill"><span class="ocr-dot" id="pill-dot"></span><span id="pill-text">Análise parada</span></div>
+      <small>v0.7.0 · uso local</small>
+    </div>
+  </aside>
+
+  <main>
+    <!-- ============ CÂMERAS ============ -->
+    <section class="view" data-view="monitor">
+      <header><div><h1>Central de monitoramento</h1><p>Cadastre fontes RTSP e acompanhe até quatro streams ao mesmo tempo.</p></div><div class="local-tag">● LOCALHOST</div></header>
+      <section class="stats">
+        <div class="stat"><span>Câmeras cadastradas</span><strong id="count">0</strong><small>Fontes configuradas</small></div>
+        <div class="stat"><span>Câmeras ao vivo</span><strong class="green" id="online">0</strong><small>Na grade atual</small></div>
+        <div class="stat"><span>Placas nas últimas 24 h</span><strong id="plates-24h">0</strong><small id="pending-hint">Nenhuma leitura aguardando revisão</small></div>
+      </section>
+      <section class="panel">
+        <div class="panel-head"><div><h2 id="form-title">Adicionar câmera</h2></div><span class="tag">RTSP / RTSPS</span></div>
+        <form id="camera-form">
+          <input type="hidden" id="camera-id">
+          <label>Nome da câmera<input id="name" placeholder="Ex.: Entrada principal" required maxlength="120"></label>
+          <label>Local / grupo<input id="location" placeholder="Ex.: Unidade A, portaria" maxlength="160"></label>
+          <label class="wide">URL RTSP<input id="url" type="password" placeholder="rtsp://usuario:senha@IP:554/caminho" required autocomplete="off"></label>
+          <div class="form-foot"><label class="show"><input type="checkbox" id="show-url"> Mostrar URL</label><div class="form-buttons"><button class="ghost" type="button" id="cancel-edit" hidden>Cancelar edição</button><button class="primary" type="submit" id="submit-camera">＋ Adicionar fonte</button></div></div>
+        </form>
+        <div id="message" role="status"></div>
+      </section>
+      <section class="panel">
+        <div class="panel-head"><div><h2>Monitoramento ao vivo</h2><small class="hint">Clique duas vezes numa câmera para ampliar. A área de detecção aparece sobre a imagem.</small></div>
+          <div class="toolbar">
+            <button class="ghost" id="focus-back" hidden>← Voltar à grade</button>
+            <label class="interval-label">Grade <select id="grid-layout"><option value="auto">Automática</option><option value="1">1 câmera</option><option value="4">2 × 2</option><option value="9">3 × 3</option><option value="16">4 × 4</option><option value="25">5 × 5</option><option value="36">6 × 6</option></select></label>
+            <span class="pager" id="grid-pager" hidden><button class="ghost" id="page-prev" aria-label="Página anterior">‹</button><span id="page-label"></span><button class="ghost" id="page-next" aria-label="Próxima página">›</button></span>
+            <button class="ghost" id="reload-cameras">↻ Atualizar</button>
+          </div></div>
+        <div id="camera-grid" class="camera-grid"><div class="empty">Nenhuma câmera cadastrada. Adicione uma fonte RTSP acima.</div></div>
+      </section>
+    </section>
+
+    <!-- ============ ÁREA DE DETECÇÃO ============ -->
+    <section class="view" data-view="zones" hidden>
+      <header><div><h1>Área de detecção</h1><p>Desenhe onde a análise deve trabalhar. Fora da área nada é processado.</p></div></header>
+      <section class="panel zone-layout">
+        <div class="zone-main">
+          <div class="zone-toolbar">
+            <label class="inline">Câmera <select id="zone-camera"></select></label>
+            <button class="ghost" id="zone-capture">◉ Capturar imagem</button>
+            <span class="spacer"></span>
+            <button class="ghost" id="zone-rect">▭ Retângulo</button>
+            <button class="ghost" id="zone-undo">↶ Desfazer ponto</button>
+            <button class="ghost" id="zone-clear">Limpar</button>
+          </div>
+          <div class="canvas-wrap" id="zone-wrap"><canvas id="zone-canvas"></canvas><div class="canvas-empty" id="zone-empty">Escolha uma câmera e capture uma imagem para desenhar a área.</div></div>
+          <p class="hint zone-help">Clique para adicionar pontos. Arraste um ponto para ajustá-lo, arraste o interior para mover a área toda e clique sobre uma borda para inserir um ponto. Clique com o botão direito em um ponto para removê-lo.</p>
+        </div>
+        <aside class="zone-side">
+          <h3>O que detectar</h3>
+          <label class="check"><input type="checkbox" name="dtype" value="plate"> <span><b>Placas</b><small>Detecta, recorta e lê placas brasileiras</small></span></label>
+          <label class="check"><input type="checkbox" name="dtype" value="vehicle"> <span><b>Veículos</b><small>Carro, moto, ônibus e caminhão</small></span></label>
+          <label class="check"><input type="checkbox" name="dtype" value="person"> <span><b>Pessoas</b><small>Presença dentro da área</small></span></label>
+          <label class="check"><input type="checkbox" name="dtype" value="text"> <span><b>Texto livre</b><small>OCR genérico, como na versão anterior</small></span></label>
+          <hr>
+          <hr>
+          <h3>Quando analisar</h3>
+          <label class="stack">Disparo da leitura
+            <select id="zone-trigger">
+              <option value="continuous">Contínuo (a cada intervalo da análise)</option>
+              <option value="sensor">Sensor externo (laço, barreira, botoeira)</option>
+              <option value="motion">Movimento dentro da área</option>
+            </select></label>
+          <div id="zone-trigger-extra">
+            <label class="stack" id="zone-window-label">Analisar por <span class="unit-input"><input type="number" id="zone-window" min="2" max="300" step="1"> s</span></label>
+            <label class="stack" id="zone-motion-label">Sensibilidade ao movimento
+              <select id="zone-motion"><option value="0.005">Alta (pequenos movimentos)</option><option value="0.02">Média</option><option value="0.06">Baixa (só objetos grandes)</option></select>
+              <small class="hint" id="zone-motion-now"></small></label>
+            <p class="hint" id="zone-sensor-hint"></p>
+          </div>
+          <hr>
+          <h3>Placas pequenas (câmera traseira ou distante)</h3>
+          <label class="stack">Zoom para leitura
+            <select id="zone-zoom"><option value="1">1× (normal)</option><option value="1.5">1,5×</option><option value="2">2×</option><option value="3">3×</option></select></label>
+          <label class="check"><input type="checkbox" id="zone-native"> <span><b>Usar a resolução máxima da câmera</b><small>Lê placas no tamanho original (ex.: 2560 px numa câmera de 5 MP) em vez de reduzir para 1920 px. Usa um pouco mais de CPU.</small></span></label>
+          <button class="ghost block" id="zone-test" type="button">🔍 Testar leitura agora</button>
+          <p class="hint">Salve antes de testar. O teste lê a imagem do momento e mostra o que o sistema encontrou e o tamanho da placa em pixels. O zoom óptico da própria câmera (lente motorizada) sempre dá resultado melhor que o digital.</p>
+          <hr>
+          <h3>Validação das placas</h3>
+          <label class="check"><input type="checkbox" id="zone-strict"> <span><b>Rigorosa (recomendada)</b><small>Só aceita exatamente 7 caracteres no padrão LLL-NNNN (antiga) ou LLLNLNN (Mercosul), com no máximo 1 caractere corrigido. Letreiros, adesivos e leituras parciais são descartados.</small></span></label>
+          <p class="hint" id="zone-discards"></p>
+          <hr>
+          <h3>Placa repetida</h3>
+          <label class="stack">Considerar que o veículo saiu após <span class="unit-input"><input type="number" id="zone-absence" min="5" max="3600" step="1"> s sem ver a placa</span></label>
+          <label class="stack">Com o veículo parado, registrar de novo a cada <span class="unit-input"><input type="number" id="zone-repeat" min="0" max="1440" step="1"> min (0 = não registrar)</span></label>
+          <p class="hint">Enquanto a mesma placa continua na área, o sistema só atualiza o "visto por último", sem novo registro e sem ler de novo.</p>
+          <hr>
+          <label class="check"><input type="checkbox" id="zone-alert"> <span><b>Alertar placa não autorizada</b><small>Aviso na tela quando uma placa fora da lista, bloqueada ou vencida entrar na área</small></span></label>
+          <label class="check"><input type="checkbox" id="zone-enabled"> <span><b>Analisar esta câmera</b><small>Desmarque para pausar só ela</small></span></label>
+          <div class="zone-summary" id="zone-summary">Sem área: a imagem inteira será analisada.</div>
+          <button class="primary block" id="zone-save">Salvar configuração</button>
+          <div id="zone-message" role="status" class="small-msg"></div>
+        </aside>
+      </section>
+    </section>
+
+    <!-- ============ EVENTOS ============ -->
+    <section class="view" data-view="events" hidden>
+      <header><div><h1>Eventos OCR/LPR</h1><p>Leituras feitas pela análise, da mais recente para a mais antiga.</p></div></header>
+      <section class="panel">
+        <div class="analysis-bar">
+          <div class="ocr-status"><span id="ocr-state" class="ocr-dot"></span><span id="ocr-status-text">Análise parada</span></div>
+          <div class="toolbar"><label class="interval-label">Avisos somem após <select id="alert-hide"><option value="0">Não somem</option><option value="5">5 s</option><option value="10">10 s</option><option value="20">20 s</option><option value="30">30 s</option><option value="60">1 min</option></select></label>
+            <label class="show alert-sound-label"><input type="checkbox" id="alert-keep-blocked"> Bloqueadas ficam até eu fechar</label>
+            <label class="show alert-sound-label"><input type="checkbox" id="alert-sound"> Som nos alertas</label><button class="ghost" id="alerts-ack-all">Ciente de todos os alertas</button><label class="interval-label">Intervalo <select id="ocr-interval"><option value="2">2 s</option><option value="5" selected>5 s</option><option value="10">10 s</option><option value="30">30 s</option><option value="60">60 s</option></select></label><button class="primary" id="ocr-toggle">▶ Iniciar análise</button></div>
+        </div>
+        <div class="engine-info" id="engine-info"></div>
+        <div class="ocr-error" id="ocr-error"></div>
+      </section>
+      <section class="panel">
+        <div class="tabs" role="tablist">
+          <button class="tab active" data-tab="lpr">Placas</button>
+          <button class="tab" data-tab="objects">Veículos e pessoas</button>
+          <button class="tab" data-tab="text">Texto livre</button>
+          <span class="spacer"></span>
+          <button class="ghost" id="events-refresh">↻ Atualizar</button>
+          <button class="danger" id="events-clear">Limpar esta lista</button>
+        </div>
+        <div data-tabpanel="lpr"><div class="zone-toolbar"><label class="inline">Acesso <select id="lpr-access"><option value="">Todas as leituras</option><option value="alert">Não autorizadas, bloqueadas e vencidas</option><option value="authorized">Autorizadas</option><option value="blocked">Bloqueadas</option></select></label></div>
+        <div class="table-wrap"><table class="data-table"><thead><tr><th>Recorte</th><th>Placa</th><th>Acesso</th><th>Câmera</th><th>Chegada</th><th>Permanência</th><th>Confiança</th><th>Revisão</th><th></th></tr></thead><tbody id="lpr-events"></tbody></table></div></div>
+        <div class="table-wrap" data-tabpanel="objects" hidden><table class="data-table"><thead><tr><th>Data/hora</th><th>Câmera</th><th>Tipo</th><th>Detalhe</th><th>Qtd.</th><th>Confiança</th></tr></thead><tbody id="object-events"></tbody></table></div>
+        <div class="table-wrap" data-tabpanel="text" hidden><table class="data-table"><thead><tr><th>Data/hora</th><th>Câmera</th><th>Texto identificado</th><th>Confiança</th></tr></thead><tbody id="ocr-events"></tbody></table></div>
+      </section>
+    </section>
+
+    <!-- ============ PLACAS RECONHECIDAS ============ -->
+    <section class="view" data-view="plates" hidden>
+      <header><div><h1>Placas reconhecidas</h1><p>Uma linha por placa, já considerando as correções feitas no Treinamento.</p></div></header>
+      <section class="panel">
+        <div class="zone-toolbar"><label class="inline grow">Buscar <input id="plate-search" placeholder="Ex.: ABC1D23 ou parte dela" maxlength="10"></label><button class="ghost" id="plates-refresh">↻ Atualizar</button></div>
+        <div class="table-wrap"><table class="data-table"><thead><tr><th>Placa</th><th>Situação hoje</th><th>Responsável</th><th>Passagens</th><th>Primeira vez</th><th>Última vez</th><th>Câmeras</th><th>Revisada</th></tr></thead><tbody id="plates-summary"></tbody></table></div>
+      </section>
+    </section>
+
+    <!-- ============ TREINAMENTO ============ -->
+    <section class="view" data-view="training" hidden>
+      <header><div><h1>Treinamento</h1><p>Revise as leituras: confirme o recorte, corrija os caracteres ou marque como falso positivo.</p></div><button class="ghost" id="export-dataset">⤓ Exportar dataset</button></header>
+      <section class="stats training-stats">
+        <div class="stat"><span>Aguardando revisão</span><strong id="t-pending">0</strong></div>
+        <div class="stat"><span>Confirmadas</span><strong class="green" id="t-confirmed">0</strong></div>
+        <div class="stat"><span>Corrigidas</span><strong id="t-corrected">0</strong></div>
+        <div class="stat"><span>Falsos positivos</span><strong id="t-fp">0</strong></div>
+      </section>
+      <section class="panel train-layout">
+        <div class="train-main">
+          <div class="zone-toolbar">
+            <label class="inline">Mostrar <select id="train-filter"><option value="pending">Aguardando revisão</option><option value="reviewed">Já revisadas</option></select></label>
+            <button class="ghost" id="train-zoom" aria-pressed="false">⊕ Aproximar da placa</button>
+            <span class="spacer"></span><span class="hint" id="train-position"></span>
+          </div>
+          <div class="canvas-wrap" id="train-wrap"><canvas id="train-canvas"></canvas><div class="canvas-empty" id="train-empty">Nada para revisar agora. Inicie a análise com o tipo "Placas" ativo e as leituras aparecerão aqui.</div></div>
+          <p class="hint">Arraste sobre a imagem para desenhar uma nova caixa em volta da placa, ou arraste a caixa para movê-la. Depois use "Ler novamente" para refazer a leitura com o novo recorte.</p>
+          <div class="thumb-strip" id="train-thumbs"></div>
+        </div>
+        <aside class="train-side" id="train-side">
+          <div class="crop-pair">
+            <figure><img id="train-crop" alt="Recorte detectado"><figcaption>Recorte</figcaption></figure>
+            <figure><img id="train-processed" alt="Imagem tratada para leitura"><figcaption>Tratada para leitura</figcaption></figure>
+          </div>
+          <dl class="reading-meta" id="train-meta"></dl>
+          <label class="plate-input-label">Placa correta
+            <input id="train-text" class="plate-input" maxlength="8" autocomplete="off" spellcheck="false" placeholder="ABC1D23">
+          </label>
+          <div class="format-hint" id="train-format"></div>
+          <div class="review-actions">
+            <button class="primary" id="train-confirm">✓ Confirmar</button>
+            <button class="ghost" id="train-reread">↻ Ler novamente</button>
+            <button class="danger" id="train-fp">✕ Não é placa</button>
+            <button class="ghost" id="train-skip">Pular</button>
+            <button class="ghost wide-btn" id="train-reprocess" title="Procura a placa de novo no quadro inteiro, com o zoom atual da câmera">⟳ Reprocessar quadro</button>
+          </div>
+          <div id="train-message" class="small-msg" role="status"></div>
+          <details class="learn-note">
+            <summary>O que o sistema aprende com isso?</summary>
+            <p>Corrigir caracteres ensina o sistema a validar resultados: quando o OCR troca sempre o mesmo dígito por letra (ou o contrário), a correção passa a ser aplicada automaticamente depois de duas ocorrências. Regiões marcadas como "não é placa" são ignoradas naquela câmera.</p>
+            <p>Isso não treina o modelo visual. Para isso, acumule imagens revisadas, use "Exportar dataset" e rode <code>scripts/train_plate_detector.py</code>. O modelo gerado vai em <code>models/plate.pt</code>.</p>
+            <div id="learned-list"></div>
+          </details>
+        </aside>
+      </section>
+    </section>
+
+    <!-- ============ AUTORIZADAS ============ -->
+    <section class="view" data-view="authorized" hidden>
+      <header><div><h1>Placas autorizadas</h1><p>Placas liberadas e bloqueadas. Cada leitura é comparada com esta lista no momento da passagem.</p></div>
+        <div class="toolbar"><button class="ghost" id="auth-import-btn">⤒ Importar CSV</button><button class="ghost" id="auth-export">⤓ Exportar CSV</button><input type="file" id="auth-file" accept=".csv,text/csv,text/plain" hidden></div></header>
+      <section class="panel">
+        <div class="panel-head"><div><h2 id="auth-form-title">Adicionar placa</h2><small class="hint">Uma placa no formato antigo também reconhece a mesma placa convertida para Mercosul (ABC1234 = ABC1C34).</small></div></div>
+        <form id="auth-form" class="auth-form">
+          <input type="hidden" id="auth-id">
+          <label>Placa<input id="auth-plate" class="plate-input small" maxlength="8" required autocomplete="off" spellcheck="false" placeholder="ABC1D23"></label>
+          <label>Situação<select id="auth-kind"><option value="allowed">Liberada</option><option value="blocked">Bloqueada (sempre alerta)</option></select></label>
+          <label>Responsável<input id="auth-owner" maxlength="120" placeholder="Ex.: Maria Souza"></label>
+          <label>Unidade / grupo<input id="auth-unit" maxlength="120" placeholder="Ex.: Bloco B, apto 12"></label>
+          <label>Válida a partir de<input id="auth-from" type="date"></label>
+          <label>Válida até<input id="auth-until" type="date"></label>
+          <label class="wide">Observação<input id="auth-notes" maxlength="1000" placeholder="Opcional"></label>
+          <div class="form-foot"><label class="show"><input type="checkbox" id="auth-active" checked> Ativa</label>
+            <div class="form-buttons"><button class="ghost" type="button" id="auth-cancel" hidden>Cancelar edição</button><button class="primary" type="submit" id="auth-submit">＋ Adicionar placa</button></div></div>
+        </form>
+        <div id="auth-message" class="small-msg" role="status"></div>
+      </section>
+      <section class="panel">
+        <div class="zone-toolbar">
+          <label class="inline grow">Buscar <input id="auth-search" placeholder="Placa, responsável ou unidade" maxlength="60"></label>
+          <label class="inline">Mostrar <select id="auth-filter"><option value="">Todas</option><option value="allowed">Liberadas</option><option value="blocked">Bloqueadas</option></select></label>
+        </div>
+        <div class="table-wrap"><table class="data-table"><thead><tr><th>Placa</th><th>Situação</th><th>Responsável</th><th>Unidade</th><th>Validade</th><th>Observação</th><th></th></tr></thead><tbody id="auth-list"></tbody></table></div>
+        <details class="learn-note csv-help"><summary>Formato do CSV para importação</summary>
+          <p>Separado por ponto e vírgula (ou vírgula), com cabeçalho opcional. Placas já cadastradas são atualizadas.</p>
+          <pre>placa;tipo;responsavel;unidade;valido_de;valido_ate;ativa;observacao
+ABC1D23;liberada;Maria Souza;Bloco B;01/11/2026;31/12/2026;sim;
+XYZ9876;bloqueada;;;;;sim;Acesso suspenso</pre>
+          <p>Use "Exportar CSV" para obter um modelo já preenchido com a lista atual.</p>
+        </details>
+      </section>
+    </section>
+
+    <!-- ============ INTEGRAÇÕES ============ -->
+    <section class="view" data-view="integrations" hidden>
+      <header><div><h1>Sensores e API</h1><p>Disparo da leitura por sensores, acesso de outros sistemas e avisos automáticos.</p></div>
+        <a class="ghost button-link" href="/api/v1/docs" target="_blank" rel="noopener">Documentação da API ↗</a></header>
+      <div id="int-network"></div>
+
+      <section class="panel">
+        <div class="panel-head"><div><h2>Sensores</h2><small class="hint">Cada sensor tem uma URL própria. O dispositivo (ESP32, Shelly, controladora, evento da câmera) chama a URL quando detecta o veículo, e a leitura roda nas câmeras escolhidas que estão em "Sensor externo".</small></div></div>
+        <form id="sensor-form" class="inline-form">
+          <input type="hidden" id="sensor-id">
+          <label>Nome<input id="sensor-name" maxlength="120" placeholder="Ex.: Laço indutivo da entrada" required></label>
+          <fieldset class="cam-pick"><legend>Câmeras que este sensor dispara</legend><div id="sensor-cams"></div></fieldset>
+          <div class="form-buttons"><button class="ghost" type="button" id="sensor-cancel" hidden>Cancelar</button><button class="primary" type="submit" id="sensor-submit">＋ Adicionar sensor</button></div>
+        </form>
+        <div id="sensor-message" class="small-msg" role="status"></div>
+        <div id="sensor-list" class="card-list"></div>
+        <details class="learn-note"><summary>Como ligar o sensor</summary>
+          <p><b>Pulso</b> (mais comum): o dispositivo chama a URL quando o veículo chega; a câmera analisa pelo tempo definido em "Analisar por". <b>Ligado/desligado</b>: chame com <code>?state=on</code> quando o laço detectar o veículo e <code>?state=off</code> quando ele sair; a análise continua enquanto estiver ligado.</p>
+          <p>Aceita GET ou POST, sem chave de API (o código na URL é a senha do sensor; gere outro se vazar). Exemplo para um Shelly: em "Actions", na entrada do sensor, cole a URL de pulso.</p>
+          <p>Para dispositivos da rede chegarem até aqui, o VisionCore precisa estar acessível na rede (veja o aviso no topo desta tela).</p>
+        </details>
+        <h3 class="sub">Últimos acionamentos</h3>
+        <div class="table-wrap"><table class="data-table"><thead><tr><th>Data/hora</th><th>Sensor</th><th>Sinal</th><th>Origem</th></tr></thead><tbody id="sensor-events"></tbody></table></div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head"><div><h2>Webhooks</h2><small class="hint">O VisionCore avisa outro sistema (cancela, portaria, ERP) enviando um POST em JSON a cada evento, com assinatura HMAC-SHA256 no cabeçalho X-VisionCore-Signature.</small></div></div>
+        <form id="hook-form" class="inline-form">
+          <label>Nome<input id="hook-name" maxlength="120" placeholder="Ex.: Controle de acesso" required></label>
+          <label class="grow">URL<input id="hook-url" maxlength="2000" placeholder="https://sistema.local/visioncore" required></label>
+          <fieldset class="cam-pick"><legend>Enviar quando</legend>
+            <label class="show"><input type="checkbox" name="hook-ev" value="plate.read" checked> Placa lida</label>
+            <label class="show"><input type="checkbox" name="hook-ev" value="plate.alert" checked> Alerta (não autorizada)</label>
+            <label class="show"><input type="checkbox" name="hook-ev" value="sensor.triggered"> Sensor acionado</label></fieldset>
+          <div class="form-buttons"><button class="primary" type="submit">＋ Adicionar webhook</button></div>
+        </form>
+        <div id="hook-message" class="small-msg" role="status"></div>
+        <div id="hook-list" class="card-list"></div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head"><div><h2>Chaves de API</h2><small class="hint">Para outros sistemas consultarem leituras, alertas e a lista de acesso em /api/v1. Envie a chave no cabeçalho X-API-Key.</small></div></div>
+        <form id="key-form" class="inline-form">
+          <label class="grow">Nome do sistema que vai usar<input id="key-name" maxlength="120" placeholder="Ex.: Sistema da portaria" required></label>
+          <div class="form-buttons"><button class="primary" type="submit">＋ Criar chave</button></div>
+        </form>
+        <div id="key-new" class="key-reveal" hidden></div>
+        <div class="table-wrap"><table class="data-table"><thead><tr><th>Nome</th><th>Início da chave</th><th>Criada</th><th>Último uso</th><th></th></tr></thead><tbody id="key-list"></tbody></table></div>
+      </section>
+    </section>
+
+    <!-- ============ SISTEMA ============ -->
+    <section class="view" data-view="system" hidden>
+      <header><div><h1>Sistema e GPU</h1><p>O que está rodando na GPU, carga do computador e estado da conexão com cada câmera.</p></div></header>
+      <div id="sys-warnings"></div>
+      <section class="sys-grid">
+        <section class="panel"><h2>Placa de vídeo</h2><div id="sys-gpu"></div></section>
+        <section class="panel"><h2>Computador</h2><div id="sys-load"></div></section>
+      </section>
+      <section class="sys-grid">
+        <section class="panel">
+          <h2>Decodificação de vídeo (captura)</h2>
+          <p class="hint">Decodificar o vídeo das câmeras é o que mais pesa na CPU. Na GPU, isso sai praticamente de graça. Se a GPU não aceitar o vídeo de alguma câmera (ex.: H.265 em placa antiga), aquela câmera usa a CPU automaticamente.</p>
+          <label class="inline">Usar <select id="sys-decode"></select></label>
+          <ul class="hw-tests" id="sys-hw-tests"></ul>
+          <button class="ghost" id="sys-probe">↻ Testar a GPU novamente</button>
+          <div id="sys-message" class="small-msg" role="status"></div>
+        </section>
+        <section class="panel">
+          <h2>Processamento de imagem (placas e OCR)</h2>
+          <dl class="reading-meta" id="sys-proc"></dl>
+          <p class="hint">A detecção (YOLO) e a leitura (EasyOCR) usam a GPU NVIDIA quando o PyTorch tem CUDA. Veja no README o comando de instalação.</p>
+        </section>
+      </section>
+      <section class="panel">
+        <h2>Atividade da análise por câmera</h2>
+        <p class="hint">Mostra se cada câmera está sendo analisada e o que aconteceu com as placas vistas. "Leitura poupada" = mesma placa, vista sem interrupção há menos de 3 s, sem precisar ler de novo.</p>
+        <div class="table-wrap"><table class="data-table"><thead><tr><th>Câmera</th><th>Última análise</th><th>Análises</th><th>Leituras de OCR</th><th>Leituras poupadas</th><th>Novos registros</th><th>Descartadas</th><th>Ignoradas ("não é placa")</th><th>Na área agora</th></tr></thead><tbody id="sys-activity"></tbody></table></div>
+      </section>
+      <section class="panel">
+        <h2>Câmeras conectadas</h2>
+        <p class="hint" id="sys-settings"></p>
+        <div class="table-wrap"><table class="data-table"><thead><tr><th>Câmera</th><th>Situação</th><th>Decodificação</th><th>Quadros/s</th><th>Espectadores</th><th>Último erro</th></tr></thead><tbody id="sys-streams"></tbody></table></div>
+      </section>
+    </section>
+
+    <footer>VisionCore Local · Protótipo de desenvolvimento · Não exponha esta aplicação à internet.</footer>
+  </main>
+</div>
+<div class="alert-stack" id="alert-stack" aria-live="assertive"></div>
+<dialog id="process-dialog" class="process-dialog" aria-labelledby="process-title">
+  <div class="dialog-head"><h2 id="process-title">Teste de leitura</h2><button class="ghost" id="process-again">⟳ Testar de novo</button><button class="ghost" id="process-close" aria-label="Fechar">✕</button></div>
+  <div id="process-body"></div>
+</dialog>
+<script src="/app.js"></script>
+</body></html>

@@ -1,0 +1,17 @@
+fastapi==0.115.12
+uvicorn[standard]==0.34.0
+sqlalchemy==2.0.39
+pydantic==2.10.6
+python-multipart==0.0.20
+python-dotenv==1.0.1
+psutil==6.1.0
+
+# Visão computacional
+# EasyOCR e Ultralytics usam PyTorch. Para GPU NVIDIA, instale o PyTorch com CUDA
+# ANTES deste arquivo (veja o README).
+easyocr==1.7.2
+ultralytics==8.3.40
+# As duas variantes do OpenCV acabam instaladas (uma por EasyOCR, outra por Ultralytics);
+# fixar a mesma versão evita conflito no módulo cv2.
+opencv-python==4.11.0.86
+opencv-python-headless==4.11.0.86
